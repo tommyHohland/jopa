@@ -1,61 +1,11 @@
-﻿"""
-Кибериммунный подход к разработке. Задача "Светофор"
-
-Вам предлагается доработать упрощённый прототип системы управления светофором с учётом принципов конструктивной безопасности (кибериммунный подход). В данной задаче светофор рассматривается как набор функциональных компонентов, которые взаимодействуют строго через «монитор безопасности» (SecurityMonitor).  
-Монитор безопасности выступает «центральным пропускным пунктом»: он принимает все сообщения от компонентов, проверяет их на соответствие заданной политике безопасности и либо передаёт адресату, либо блокирует.
-О задаче  
-Указанная задача направлена на реализацию базовой компетенции федерального государственного образовательного стандарта высшего образования БК-3 - способность применять языки, методы и инструментальные средства программирования для решения задач профессиональной деятельности.  
-
-Необходимо показать, каким образом можно ограничивать и контролировать взаимодействие различных частей программы (подсистем) с помощью монитора безопасности, а также корректно реализовывать допустимые режимы работы светофора и блокировать потенциально аварийные.
-Светофор - это, на первый взгляд, очень простая система, но она оказывает критическое влияние на безопасность дорожного движения.
-"""
-
-from dataclasses import dataclass
+﻿from dataclasses import dataclass
 from queue import Queue, Empty
+import random
 from threading import Thread
 from time import sleep
 import json
 
-
-"""
- Простая реализация выбранной политики архитектуры
-
-В рамках задачи реализуется политика архитектуры, показанная на рис. 1.
-
-Рис. 1. Политика архитектуры (https://raw.githubusercontent.com/cyberimmunity-edu/cyberimmune-systems-example-traffic-light-jupyter-notebook/refs/heads/master/images/tl-archpol-0.02.png)
-
-Рис. 1. Политика архитектуры светофора
-
-1. Есть несколько функциональных компонентов (сущности 1-4) и монитор безопасности, который будет контролировать их взаимодействие, в том числе реализовывать контроль конфигураций светофора (сущность №5 на архитектурной диаграмме)
-2. Определены политики безопасности
-3. Написан модуль ControlSystem моделирующий запрос на изменение режима для проверки работы всех элементов
-
-- В качестве интерфейса взаимодействия использованы очереди сообщений, у каждой сущности есть своя «персональная» очередь, ассоциированная с ней
-- Компоненты 1-4 отправляют сообщения только в очередь monitor сущности SecurityMonitor
-- SecurityMonitor проверяет сообщения на соответствие политикам безопасности, в случае положительного решения перенаправляет сообщение в очередь соответствующей сущности
-
-В коде сущности названы следующим образом
-1. Связь - CitySystemConnector
-2. Система управления светофора - ControlSystem
-3. Управление светодиодами - LightsGPIO
-4. Система диагностики - SelfDiagnosticsSystem
-
-Логика контроля режимов светофора (компонент №5 на рис. 1) реализована в виде политики безопасности в мониторе безопасности (эту логику нужно будет дополнить в задании 5).  
-
-Рис. 2. Политика архитектуры с именами классов (https://raw.githubusercontent.com/cyberimmunity-edu/cyberimmune-systems-example-traffic-light-jupyter-notebook/refs/heads/master/images/tl-archpol-code.png)
-
-Рис. 2. Политика архитектуры с именами классов
-"""
-
-"""
-Очередь событий для монитора безопасности: все запросы от сущностей друг к другу должны отправляться только в неё
-"""
 monitor_events_queue = Queue()
-
-"""
-Формат сообщений
-"""
-
 
 @dataclass
 class Event:
@@ -63,27 +13,6 @@ class Event:
     destination: str  # получатель
     operation: str    # чего хочет (запрашиваемое действие)
     parameters: str   # с какими параметрами
-
-
-"""
-Монитор безопасности
-"""
-
-"""
-Ниже в методе _check_policies можно увидеть пример политики безопасности:
-
-python
-if event.source == "ControlSystem" \
-        and event.destination == "LightsGPIO" \
-        and event.operation == "set_mode" \
-        and self._check_mode(event.operation):
-    authorized = True
-            
-
-В этом примере проверяется отправитель сообщения, получатель, запрашиваемая операция а также параметры операции. Это максимально строгий вариант, и в зависимости от ситуации количество проверок можно уменьшить.
-В мониторе безопасности осуществляется контролируемая блокировка противоречащих полотикам взаимодействий между сущностями.
-"""
-
 
 # формат управляющих команд для монитора
 @dataclass
@@ -119,7 +48,6 @@ traffic_lights_allowed_configurations = [
         "direction_2_left": "off"
     }
 ]
-
 
 class ModeChecker:
 
@@ -158,7 +86,6 @@ class ModeChecker:
 # Класс, реализующий поведение монитора безопасности
 class Monitor(Thread):
 
-
     def __init__(self, events_q: Queue):
         # вызываем конструктор базового класса
         super().__init__()
@@ -172,6 +99,25 @@ class Monitor(Thread):
     def add_entity_queue(self, entity_id: str, queue: Queue):
         print(f"[монитор] регистрируем сущность {entity_id}")
         self._entity_queues[entity_id] = queue
+
+    def stop(self):
+        self._control_q.put(ControlEvent(operation="stop"))
+
+    def _check_control_q(self):
+        try:
+            request = self._control_q.get_nowait()
+            if request.operation == "stop":
+                self._force_quit = True
+        except Empty:
+            pass
+
+    def authorize_and_route(self, event) -> bool:
+        if not isinstance(event, Event) or event.destination not in self._entity_queues:
+            return False
+        if self._check_policies(event):
+            return self._proceed(event)
+        return False
+
 
     # проверка политик безопасности
     def _check_policies(self, event) -> bool:
@@ -277,14 +223,6 @@ class Monitor(Thread):
             # никаких команд не поступило, ну и ладно
             pass
 
-
-"""
-Сущность ControlSystem
-
-Эта сущность (Система управления светофора) отправляет сообщение для другой сущности (LightsGPIO)
-"""
-
-
 class ControlSystem(Thread):
 
     def __init__(self, monitor_queue: Queue):
@@ -295,42 +233,41 @@ class ControlSystem(Thread):
         self.monitor_queue = monitor_queue
         # создаём собственную очередь, в которую монитор сможет положить сообщения для этой сущности
         self._own_queue = Queue()
+        self._force_quit = False
 
     # выдаёт собственную очередь для взаимодействия
     def entity_queue(self):
         return self._own_queue
+
+    def stop(self): self._force_quit = True
 
     # основной код сущности
     def run(self):
         print(f"[{self.__class__.__name__}] старт")
         print(f"[{self.__class__.__name__}] отправляем тестовый запрос")
 
-        # Решение третьего задания
-        # поставить тут какой-то ужас 
-        fakemode = {"direction_1": "green", 
-                "direction_1_left": "green", 
-                "direction_1_right": "off", 
-                "direction_2": "red", 
-                "direction_2_left": "off"}
+        modes = [{"direction_1": "green", "direction_2": "red"}, {"direction_1": "red", "direction_2": "green"}]
 
         # запрос для сущности WorkerB - "скажи hello"
-        event = Event(
-            source=self.__class__.__name__,
-            destination="LightsGPIO",
-            operation="set_mode",
-            parameters=json.dumps(mode),
-        )
-
-        self.monitor_queue.put(event)
+        #event = Event(
+           #source=self.__class__.__name__,
+            #destination="LightsGPIO",
+            #operation="set_mode",
+           # parameters=json.dumps(mode),
+       # )
+        while not self._force_quit:
+            mode = random.choice(modes)
+            event = Event("ControlSystem", "LightsGPIO", "set_mode", json.dumps(mode))
+            self.monitor_queue.put(event)
+            # Бам, перформанс: 3 секунды ожидания с проверкой _force_quit
+            for _ in range(30):
+                if self._force_quit: break
+                sleep(0.1)
         print(f"[{self.__class__.__name__}] завершение работы")
 
 
-"""
-Сущность LightsGPIO
-
-Эта сущность (Система управления светодиодами) ждёт входящее сообщение в течение заданного периода времени, и если получает - обрабатывает и завершает работу или выходит по таймауту. (эту логику нужно будет изменить в задании 4)
-"""
-
+        #self.monitor_queue.put(event)
+        #print(f"[{self.__class__.__name__}] завершение работы")
 
 class LightsGPIO(Thread):
 
@@ -344,32 +281,24 @@ class LightsGPIO(Thread):
         self._own_queue = Queue()
         # состояние для дидактики и тестов
         self.current_mode = None
+        self._force_quit = False
 
     def entity_queue(self):
         return self._own_queue
 
+    def stop(self): self._force_quit = True
+
     # основной код сущности
     def run(self):
         print(f"[{self.__class__.__name__}] старт")
-        attempts = 10
-        while attempts > 0:
+        while not self._force_quit:
             try:
-                event: Event = self._own_queue.get_nowait()
+                event = self._own_queue.get_nowait()
                 if event.operation == "set_mode":
-                    print(
-                        f"[{self.__class__.__name__}] {event.source} запрашивает изменение режима {event.parameters}"
-                    )
-                    print(f"[{self.__class__.__name__}] новый режим: {event.parameters}!")
-                    try:
-                        self.current_mode = json.loads(event.parameters)
-                    except Exception:
-                        self.current_mode = None
-                    if self.current_mode is not None:
-                        self._print_terminal_state(self.current_mode)
-                    break
+                    mode = json.loads(event.parameters)
+                    print(f"[{self.__class__.__name__}] новый режим: {mode}")
             except Empty:
-                sleep(0.2)
-                attempts -= 1
+                sleep(0.5)
         print(f"[{self.__class__.__name__}] завершение работы")
 
     def _print_terminal_state(self, mode: dict) -> None:
@@ -383,41 +312,30 @@ class LightsGPIO(Thread):
         d2 = icons.get(mode.get("direction_2", "off"), "⚪")
         print(f"[{self.__class__.__name__}] состояние: direction_1 {d1}  direction_2 {d2}")
 
-
-"""
-Дополнительные сущности (заглушки) для полноты архитектуры.
-Используются при тестировании политик направлений, но не участвуют в демонстрации.
-"""
-
-
 class CitySystemConnector(Thread):
 
     def __init__(self, monitor_queue: Queue):
         super().__init__()
         self.monitor_queue = monitor_queue
         self._own_queue = Queue()
+        self._force_quit = False
+
+    def stop(self): self._force_quit = True
 
     def entity_queue(self):
         return self._own_queue
 
     def run(self):
-        print(f"[{self.__class__.__name__}] старт")
-        print(f"[{self.__class__.__name__}] завершение работы")
+        while not self._force_quit: sleep(0.5)
 
 
 class SelfDiagnosticsSystem(Thread):
-
     def __init__(self, monitor_queue: Queue):
         super().__init__()
-        self.monitor_queue = monitor_queue
-        self._own_queue = Queue()
-
-    def entity_queue(self):
-        return self._own_queue
-
+        self._force_quit = False
+    def stop(self): self._force_quit = True
     def run(self):
-        print(f"[{self.__class__.__name__}] старт")
-        print(f"[{self.__class__.__name__}] завершение работы")
+        while not self._force_quit: sleep(0.5)
 
 
 
@@ -435,35 +353,24 @@ def _register_entities(monitor: Monitor, control_system: ControlSystem, lights_g
 
 
 def run_demo() -> None:
-    """
-    Инициализируем монитор и сущности
-    """
-    monitor, control_system, lights_gpio = _build_system()
-
-    """
-    регистрируем очереди сущностей в мониторе
-    """
-    _register_entities(monitor, control_system, lights_gpio)
-
-    """
-    Запускаем всё
-    """
-
-    """
-    Ожидаемая последовательность событий
-ВiCm6CNlynIvdtk1NSZ02n4KXJr1w886-cUqcR0xgoBpIdoJLgqhtRg-mfStygJPM3js9OLyoPTpVia97ITQn7eU-6o6gZmr4w7c5r6euyYVB18j0ouIxhb6JpIHtZnMUd4JXKf7iPK5RjgJNQlx1vrStbtTMeNVhXZR0VdmV6yQ34QSQjhI5sNcWrE5QMrUgQHlysAUq7oZqcxyq1hbW6KxG8S5KWEBPHMe5MLeOBa6uHd4YWbVSs1JQg1OKktEF3ATSTI2Vk7Os6b6AupGerctn3uM5WWfn_OAxGRGr4OogTtktjCzmt3utyZ2q-fHQBb_JrSEv177oHigRB1E2ChOL1vxfPz8ZWjdBhv9ELn5Bw_vfFf4L2fFlZsEtkBBpNjxWH8mkyHWbbZbC1TCXbCsne1Vxmy0)
-    """
-
+    monitor = Monitor(monitor_events_queue)
+    control_system = ControlSystem(monitor_events_queue)
+    lights_gpio = LightsGPIO(monitor_events_queue)
+    
+    monitor.add_entity_queue("ControlSystem", control_system.entity_queue())
+    monitor.add_entity_queue("LightsGPIO", lights_gpio.entity_queue())
+    
     monitor.start()
     control_system.start()
     lights_gpio.start()
-
-    """
-    Теперь останавливаем
-    """
-    sleep(2)
+    
+    # Ждем 60 секунд, потом рубим
+    sleep(60)
+    
     monitor.stop()
-
+    control_system.stop()
+    lights_gpio.stop()
+    
     control_system.join()
     lights_gpio.join()
     monitor.join()

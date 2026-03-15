@@ -1,0 +1,22 @@
+    1 
+    #CONTOLSYSTEM -> directiron 1&2 green
+    #traffic_lights_allowed_configurations добавить yellow_blinking для обоих направлений
+
+   2
+
+    в traffic_lights_allowed_configurations добавить
+    {"direction_1": "yellow_blinking", "direction_2": "yellow_blinking"},
+
+    в mode передать direction_1": "yellow_blinking", "direction_2": "yellow_blinking"
+
+    3
+
+
+    4
+
+Единое свойство _force_quit для всех и делаем метод stop(self)
+Переписываем run — while attempts > 0 в while not self._force_quit
+бам показываем перформанс, вместо слипа на 3 секунды делаем 30 слипов по 0.1 секунды и проверяем _force_quit после каждого слипа, если нас "вырубили" мы вырубаемся, если нет продолжаем работать
+p.s. нам не нужно три секунды ждать завершения если не попали в тайминг
+в main sleep 60 сразу после него убиваем сущности p.s. должен быть join а не detach 
+
