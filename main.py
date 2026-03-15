@@ -68,18 +68,16 @@ class ModeChecker:
             print(f"[монитор] ошибка формата: {e}")
             return False
 
-    def _validate_logic(self, mode: dict) -> bool:
 
-        # Правило: Если оба направления имеют основной зеленый - это конфликт
-        # нельзя чтобы на улице северо-западная и проспекте ленина горели зелёные одновременно
+    def _validate_logic(self, mode: dict) -> bool:
         if mode.get("direction_1") == "green" and mode.get("direction_2") == "green":
             return False
-        
-        # Правило: Нельзя включать стрелку, если основной свет красный, если это не особый случай из allowed_configurations
-        # додумать для второго направления и тд
-        # тут крч логика валидатора из шарпа, типо fluent мы просто пишем правила работы светофора, и если эти правила нарушаются - режим не разрешён
+    
         if mode.get("direction_1") == "red" and mode.get("direction_1_left") == "green":
             return False
+        
+        return True
+
 
 
 
