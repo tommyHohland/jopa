@@ -268,8 +268,9 @@ class ControlSystem(Thread):
         print(f"[{self.__class__.__name__}] старт")
         print(f"[{self.__class__.__name__}] отправляем тестовый запрос")
 
-        # (эту логику нужно будет изменить в задании 1)
-        mode = {"direction_1": "green", "direction_2": "red"}
+        # Решение первого задания
+        # поставить тут второй зелёный для проверки блокировки монитора безопасности
+        mode = {"direction_1": "green", "direction_2": "green"}
 
         # запрос для сущности WorkerB - "скажи hello"
         event = Event(
@@ -409,8 +410,7 @@ def run_demo() -> None:
 
     """
     Ожидаемая последовательность событий
-
-    Диаграмма последовательности вызовов (https://www.plantuml.com/plantuml/png/dPBVIiCm6CNlynIvdtk1NSZ02n4KXJr1w886-cUqcR0xgoBpIdoJLgqhtRg-mfStygJPM3js9OLyoPTpVia97ITQn7eU-6o6gZmr4w7c5r6euyYVB18j0ouIxhb6JpIHtZnMUd4JXKf7iPK5RjgJNQlx1vrStbtTMeNVhXZR0VdmV6yQ34QSQjhI5sNcWrE5QMrUgQHlysAUq7oZqcxyq1hbW6KxG8S5KWEBPHMe5MLeOBa6uHd4YWbVSs1JQg1OKktEF3ATSTI2Vk7Os6b6AupGerctn3uM5WWfn_OAxGRGr4OogTtktjCzmt3utyZ2q-fHQBb_JrSEv177oHigRB1E2ChOL1vxfPz8ZWjdBhv9ELn5Bw_vfFf4L2fFlZsEtkBBpNjxWH8mkyHWbbZbC1TCXbCsne1Vxmy0)
+ВiCm6CNlynIvdtk1NSZ02n4KXJr1w886-cUqcR0xgoBpIdoJLgqhtRg-mfStygJPM3js9OLyoPTpVia97ITQn7eU-6o6gZmr4w7c5r6euyYVB18j0ouIxhb6JpIHtZnMUd4JXKf7iPK5RjgJNQlx1vrStbtTMeNVhXZR0VdmV6yQ34QSQjhI5sNcWrE5QMrUgQHlysAUq7oZqcxyq1hbW6KxG8S5KWEBPHMe5MLeOBa6uHd4YWbVSs1JQg1OKktEF3ATSTI2Vk7Os6b6AupGerctn3uM5WWfn_OAxGRGr4OogTtktjCzmt3utyZ2q-fHQBb_JrSEv177oHigRB1E2ChOL1vxfPz8ZWjdBhv9ELn5Bw_vfFf4L2fFlZsEtkBBpNjxWH8mkyHWbbZbC1TCXbCsne1Vxmy0)
     """
 
     monitor.start()
@@ -431,59 +431,7 @@ def run_demo() -> None:
 def main() -> None:
     run_demo()
 
-"""
- Заключение
 
-В этом блокноте продемонстрирован базовый функционал контролируемого изменения режима работы светофора. 
-
-В примере не реализованы некоторые сущности и большая часть логики работы светофора, которую можно предположить по архитектурной диаграмме. Попробуйте проделать это самостоятельно в соответствии с заданиями.
-"""
-
-"""
- Задания
-
-Уровень "Начальный"
-
-1. Измените режим на недопустимый (два зелёных).  
-   В коде ControlSystem измените запрос на установку недопустимого режима (оба направления «green»). Убедитесь, что при выполнении всех ячеек монитор безопасности (Monitor или ModeChecker) блокирует такое сообщение.  
-   Баллы: 1
-
-2. Разрешите режим «мигающий жёлтый» (yellow_blinking).  
-   Измените политики безопасности так, чтобы дополнительно стал разрешен режим с мигающим жёлтым ("yellow_blinking") для обоих направлений одновременно. Убедитесь, что теперь этот режим пропускается системой (то есть не блокируется).  
-   Баллы: 3
-
-Уровень "Продвинутый"
-
-3. Добавьте политики безопасности для дополнительных секций со стрелками.  
-   Обновите в список разрешённых конфигураций светофора в traffic_lights_allowed_configurations (либо соответствующую структуру в Monitor или ModeChecker) так, чтобы система дополнительно поддерживала режимы с двумя боковыми секциями поворота (налево/направо) для каждого из обоих направлений, и учитывала эти сигналы в процессе проверки (например добавить разрешенную конфигурацию {"direction_1": "green", "direction_1_left": "green", "direction_1_right": "green", "direction_2": "red", "direction_2_right": "green"} и др.).  
-   Баллы: 6
-
-4. Измените код сущностей, чтобы они работали произвольное время пока не получат команду «stop».  
-   Внесите изменения в код сущностей, чтобы они не завершались автоматически по таймеру (как это сейчас сделано в блокноте), а работали на протяжении всего выполнения программы, пока не получат команду «stop» (по аналогии как это реализовано в мониторе безопасности).  
-   Сделайте так, чтобы:  
-   - ControlSystem генерировал различные команды раз в 3 секунды.  
-   - ModeChecker, LightsGPIO, ControlSystem и Monitor завершали работу только после получения команды stop.  
-   - Установить таймер выполнения программы на 60 секунд sleep(60) после чего должна выполняться команда stop.  
-   Баллы: 7
-
-5. Разделите класс Monitor на два класса: Monitor и ModeChecker.  
-   - Перенесите логику проверки режимов из Monitor в отдельный класс ModeChecker, а в Monitor оставьте только контроль взаимодействия между компонентами (проверку отправителя, получателя, типа запроса и пр.).
-   - Обновите политики в Monitor так, чтобы он пропускал сообщение set_mode лишь от ControlSystem к ModeChecker и от ModeChecker к LightsGPIO.
-   Баллы: 8
-"""
-
-"""
-Примечания к оформлению решения
-
-- Итоговое решение оформляется как проект с файлом main.py (логика и демонстрация).
-- Проект можно запускать из консоли: python main.py.
-- Для проверки используйте pytest -q.
-- Отдельно основные-тесты: pytest -q tests/test_ipc_policies.py tests/test_mode_checker.py
-- Отдельно тесты заданий: pytest -q tests/test_student_tasks.py
-- Основные тесты показывают, что базовая логика не сломана.
-- Тесты заданий проверяют корректность реализации пунктов 1–5 (часть из них изначально красные).
-- Также могут быть дополнительные тесты, которых нет в этом репозитории, для итоговой проверки.
-"""
 
 
 if __name__ == "__main__":
