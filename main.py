@@ -101,11 +101,27 @@ traffic_lights_allowed_configurations = [
     {"direction_1": "off", "direction_2": "off"},
     {"direction_1": "green", "direction_2": "red"},
     {"direction_1": "green", "direction_2": "yellow"},
+    #таск 1
+    {"direction_1": "yellow_blinking", "direction_2": "yellow_blinking"},
+    # таск 3
+    {
+        "direction_1": "green", 
+        "direction_1_left": "green", 
+        "direction_1_right": "off", 
+        "direction_2": "red", 
+        "direction_2_right": "off"
+    },
+    {
+        "direction_1": "red", 
+        "direction_1_left": "off", 
+        "direction_1_right": "green", 
+        "direction_2": "green", 
+        "direction_2_left": "off"
+    }
 ]
 
 
 class ModeChecker:
-    """Простой помощник для проверки допустимости конфигураций светофора."""
 
     def __init__(self, allowed_configurations):
         self._allowed = allowed_configurations
@@ -113,14 +129,35 @@ class ModeChecker:
     def is_allowed(self, mode_str: str) -> bool:
         try:
             mode = json.loads(mode_str)
-            print(f"[монитор] проверяем конфигурацию {mode}")
-            return mode in self._allowed
-        except Exception:
+            print(f"[монитор] проверяем конфигурацию: {mode}")
+
+            if mode in self._allowed:
+                return True
+
+            # таска 3
+            return self._validate_logic(mode)
+        except Exception as e:
+            print(f"[монитор] ошибка формата: {e}")
             return False
+
+    def _validate_logic(self, mode: dict) -> bool:
+
+        # Правило: Если оба направления имеют основной зеленый - это конфликт
+        # нельзя чтобы на улице северо-западная и проспекте ленина горели зелёные одновременно
+        if mode.get("direction_1") == "green" and mode.get("direction_2") == "green":
+            return False
+        
+        # Правило: Нельзя включать стрелку, если основной свет красный, если это не особый случай из allowed_configurations
+        # додумать для второго направления и тд
+        # тут крч логика валидатора из шарпа, типо fluent мы просто пишем правила работы светофора, и если эти правила нарушаются - режим не разрешён
+        if mode.get("direction_1") == "red" and mode.get("direction_1_left") == "green":
+            return False
+
 
 
 # Класс, реализующий поведение монитора безопасности
 class Monitor(Thread):
+
 
     def __init__(self, events_q: Queue):
         # вызываем конструктор базового класса
@@ -268,9 +305,13 @@ class ControlSystem(Thread):
         print(f"[{self.__class__.__name__}] старт")
         print(f"[{self.__class__.__name__}] отправляем тестовый запрос")
 
-        # Решение первого задания
-        # поставить тут второй зелёный для проверки блокировки монитора безопасности
-        mode = {"direction_1": "green", "direction_2": "green"}
+        # Решение третьего задания
+        # поставить тут какой-то ужас 
+        fakemode = {"direction_1": "green", 
+                "direction_1_left": "green", 
+                "direction_1_right": "off", 
+                "direction_2": "red", 
+                "direction_2_left": "off"}
 
         # запрос для сущности WorkerB - "скажи hello"
         event = Event(
